@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#e4e9f2">
+<title>Открой все плитки</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90' fill='%23e0557f'%3E%E2%99%A5%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg-top: #e4e9f2;
+    --bg-bottom: #dee3ee;
+    --ink: #2a2433;
+    --pink: #e0557f;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+  }
+  #app {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    height: 100dvh;
+  }
+  #stage {
+    position: relative;
+    width: min(100vw, 100vh, 680px);
+    width: min(100vw, 100dvh, 680px);
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+    background: var(--bg-bottom);
+  }
+  @media (min-width: 700px) and (min-height: 700px) {
+    #stage {
+      border-radius: 22px;
+      box-shadow: 0 24px 70px rgba(40, 50, 80, 0.28);
+    }
+  }
+  .base {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+  #tiles, #fx {
+    position: absolute;
+    inset: 0;
+  }
+  #tiles { z-index: 20; }
+  #fx { z-index: 40; pointer-events: none; }
+
+  /* Плитка: кроп закрытой картинки */
+  .tile {
+    position: absolute;
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: hidden;
+    cursor: pointer;
+    z-index: 20;
+    opacity: 0;
+    transform: scale(0.9);
+    transition: opacity .35s ease, transform .35s cubic-bezier(.2, 1.2, .3, 1);
+  }
+  .tile.ready { opacity: 1; transform: none; }
+  .tile:active { filter: brightness(1.35); }
+  .tile.gone {
+    animation: tileOut .24s ease forwards;
+    pointer-events: none;
+  }
+  .tile.appear {
+    animation: tileIn .34s cubic-bezier(.2, 1.25, .3, 1) backwards;
+  }
+  @keyframes tileOut {
+    0% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.07); visibility: hidden; }
+  }
+  @keyframes tileIn {
+    0% { opacity: 0; transform: scale(.82); visibility: visible; }
+    100% { opacity: 1; transform: scale(1); visibility: visible; }
+  }
+  .crop { position: absolute; display: block; pointer-events: none; max-width: none; }
+
+  /* Всплывающая копия предмета */
+  .pop {
+    position: absolute;
+    overflow: hidden;
+    border-radius: 14px;
+    pointer-events: none;
+    z-index: 40;
+    will-change: transform, opacity, box-shadow;
+    box-shadow: 0 10px 28px rgba(255, 140, 180, 0), 0 0 0 rgba(255, 170, 200, 0);
+  }
+  .spark {
+    position: absolute;
+    z-index: 41;
+    pointer-events: none;
+    font-size: 14px;
+    line-height: 1;
+    will-change: transform, opacity;
+    text-shadow: 0 0 6px rgba(255, 170, 200, .8);
+  }
+  .ring {
+    position: absolute;
+    z-index: 39;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 165, 195, .85);
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+
+  /* Невидимые горячие зоны поверх нарисованных кнопок на картинке */
+  .hot {
+    position: absolute;
+    z-index: 50;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    border-radius: 14px;
+  }
+  .hot:active { background: rgba(255, 255, 255, .14); }
+  #skip { left: 60.0%; top: 81.6%; width: 18.1%; height: 9.2%; }
+  #reset { left: 23.0%; top: 81.0%; width: 7.6%; height: 13.2%; }
+
+  /* Счётчик и звук */
+  #hud {
+    position: absolute;
+    z-index: 60;
+    top: max(1.4%, 8px);
+    right: max(1.4%, 8px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 4px 3px 11px;
+    border-radius: 999px;
+    background: rgba(30, 36, 52, .52);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    line-height: 1;
+    box-shadow: 0 4px 14px rgba(20, 30, 50, .18);
+  }
+  #count { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+  #sound {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .16);
+    color: #fff;
+    font-size: 14px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    position: relative;
+  }
+  #sound.off { color: rgba(255, 255, 255, .45); }
+  #sound.off::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    right: 5px;
+    top: 50%;
+    height: 2px;
+    background: currentColor;
+    transform: rotate(-45deg);
+    border-radius: 2px;
+  }
+
+  /* Прелоадер */
+  #loader {
+    position: absolute;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+    color: #7a8296;
+    font-size: 14px;
+    transition: opacity .45s ease, visibility .45s ease;
+  }
+  #loader.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+  .heart-spin {
+    width: 34px;
+    height: 34px;
+    color: var(--pink);
+    animation: beat 1s ease-in-out infinite;
+  }
+  @keyframes beat {
+    0%, 100% { transform: scale(1); }
+    40% { transform: scale(1.22); }
+    60% { transform: scale(1.08); }
+  }
+
+  /* Финал */
+  #final {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(16, 20, 34, .5);
+    -webkit-backdrop-filter: blur(7px);
+    backdrop-filter: blur(7px);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .45s ease, visibility .45s ease;
+  }
+  #final.show { opacity: 1; visibility: visible; }
+  .card {
+    position: relative;
+    z-index: 2;
+    width: min(100%, 350px);
+    padding: 34px 24px 24px;
+    border-radius: 30px;
+    text-align: center;
+    color: var(--ink);
+    background: linear-gradient(160deg, #ffffff 0%, #fff3f7 60%, #ffe7f0 100%);
+    box-shadow: 0 26px 70px rgba(10, 15, 35, .38), inset 0 1px 0 rgba(255, 255, 255, .9);
+    transform: scale(.86) translateY(22px);
+    transition: transform .55s cubic-bezier(.18, 1.3, .32, 1);
+  }
+  #final.show .card { transform: none; }
+  .card-heart {
+    width: 62px;
+    height: 62px;
+    margin: 0 auto 10px;
+    display: block;
+    color: var(--pink);
+    filter: drop-shadow(0 8px 16px rgba(224, 85, 127, .4));
+    animation: beat 1.4s ease-in-out infinite;
+  }
+  .card h1 {
+    margin: 0 0 10px;
+    font-size: 26px;
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -.01em;
+  }
+  .card p {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.5;
+    color: #5b5266;
+  }
+  .card .hint {
+    margin-top: 16px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #c0456f;
+  }
+  .card button {
+    margin-top: 24px;
+    padding: 11px 22px;
+    border: 0;
+    border-radius: 999px;
+    background: #2a2433;
+    color: #fff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 8px 18px rgba(42, 36, 51, .25);
+  }
+  .card button:active { transform: scale(.97); }
+  #confetti {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .heartfall {
+    position: absolute;
+    top: -8vh;
+    line-height: 1;
+    will-change: transform, opacity;
+    animation: fall linear infinite;
+  }
+  @keyframes fall {
+    0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+    8% { opacity: var(--o, .9); }
+    90% { opacity: var(--o, .9); }
+    100% { transform: translate3d(var(--drift, 0px), 118vh, 0) rotate(var(--rot, 180deg)); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tile, .card, #final, #loader { transition-duration: .01s; }
+    .heartfall { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <img id="base" class="base" src="assets/open.jpg" alt="" draggable="false">
+    <div id="tiles"></div>
+    <div id="fx" aria-hidden="true"></div>
+    <button id="skip" class="hot" type="button" aria-label="Открыть все плитки"></button>
+    <button id="reset" class="hot" type="button" aria-label="Сбросить и начать заново"></button>
+    <div id="hud">
+      <span id="count" aria-live="polite">0 / 16</span>
+      <button id="sound" type="button" aria-label="Включить или выключить звук">♪</button>
+    </div>
+    <div id="loader">
+      <svg class="heart-spin" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      <span>загрузка…</span>
+    </div>
+  </div>
+</div>
+
+<div id="final" role="dialog" aria-modal="true" aria-labelledby="finalTitle">
+  <div id="confetti" aria-hidden="true"></div>
+  <div class="card">
+    <svg class="card-heart" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+    <h1 id="finalTitle"></h1>
+    <p id="finalText"></p>
+    <p class="hint" id="finalHint"></p>
+    <button id="finalClose" type="button">закрыть</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ============================================================
+     Текст финального сообщения — меняется здесь.
+     ============================================================ */
+  const FINAL = {
+    title: "Ты открыла всё ♥",
+    text: "Теперь ты знаешь, что я чувствую.",
+    hint: "напиши мне ♥",
+    button: "закрыть"
+  };
+
+  /* Координаты 16 плиток в пикселях исходника 1500×1500 */
+  const SIZE = 1500;
+  const CELLS = [
+    [372, 414, 180, 194], [562, 416, 178, 192], [752, 416, 178, 192], [942, 416, 178, 192],
+    [372, 618, 180, 198], [562, 618, 178, 198], [752, 618, 178, 198], [942, 620, 178, 196],
+    [372, 826, 180, 194], [562, 826, 178, 194], [752, 826, 178, 194], [942, 826, 178, 194],
+    [372, 1032, 180, 180], [562, 1032, 178, 180], [752, 1032, 178, 180], [942, 1032, 178, 180]
+  ];
+  const TOTAL = CELLS.length;
+  const OPEN_SRC = "assets/open.jpg";
+  const CLOSED_SRC = "assets/closed.jpg";
+
+  const stage = document.getElementById("stage");
+  const tilesBox = document.getElementById("tiles");
+  const fx = document.getElementById("fx");
+  const counter = document.getElementById("count");
+  const loader = document.getElementById("loader");
+  const finalEl = document.getElementById("final");
+  const finalTitle = document.getElementById("finalTitle");
+  const finalText = document.getElementById("finalText");
+  const finalHint = document.getElementById("finalHint");
+  const finalClose = document.getElementById("finalClose");
+  const confetti = document.getElementById("confetti");
+  const soundBtn = document.getElementById("sound");
+  const skipBtn = document.getElementById("skip");
+  const resetBtn = document.getElementById("reset");
+
+  finalTitle.textContent = FINAL.title;
+  finalText.textContent = FINAL.text;
+  finalHint.textContent = FINAL.hint;
+  finalClose.textContent = FINAL.button;
+
+  const opened = new Set();
+  const tiles = [];
+  let skipTimers = [];
+  let finalTimer = 0;
+  let finalOpen = false;
+  let resetting = false;
+  let confettiEls = [];
+
+  /* --- геометрия кропа --- */
+  function placeCrop(el, cell, src) {
+    const [x, y, w, h] = cell;
+    el.style.left = (x / SIZE * 100) + "%";
+    el.style.top = (y / SIZE * 100) + "%";
+    el.style.width = (w / SIZE * 100) + "%";
+    el.style.height = (h / SIZE * 100) + "%";
+    const img = document.createElement("img");
+    img.className = "crop";
+    img.src = src;
+    img.alt = "";
+    img.draggable = false;
+    img.decoding = "async";
+    img.style.left = (-x / w * 100) + "%";
+    img.style.top = (-y / h * 100) + "%";
+    img.style.width = (SIZE / w * 100) + "%";
+    img.style.height = (SIZE / h * 100) + "%";
+    el.appendChild(img);
+    return el;
+  }
+
+  /* --- звук (WebAudio) --- */
+  const SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+  let ac = null;
+  let soundOn = true;
+  try { soundOn = localStorage.getItem("lc-sound") !== "0"; } catch (e) {}
+  function syncSoundBtn() {
+    soundBtn.classList.toggle("off", !soundOn);
+    soundBtn.setAttribute("aria-pressed", String(soundOn));
+  }
+  syncSoundBtn();
+  function audio() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC();
+    }
+    if (ac.state === "suspended") { try { ac.resume(); } catch (e) {} }
+    return ac;
+  }
+  function pluck(freq, when, dur, vol) {
+    if (!soundOn) return;
+    const c = audio();
+    if (!c) return;
+    const t0 = c.currentTime + (when || 0);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol || 0.16, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + (dur || 0.55));
+    g.connect(c.destination);
+    const o1 = c.createOscillator();
+    o1.type = "sine";
+    o1.frequency.value = freq;
+    o1.connect(g);
+    o1.start(t0);
+    o1.stop(t0 + (dur || 0.55) + 0.05);
+    const o2 = c.createOscillator();
+    const g2 = c.createGain();
+    o2.type = "triangle";
+    o2.frequency.value = freq * 2;
+    g2.gain.setValueAtTime(0.0001, t0);
+    g2.gain.linearRampToValueAtTime((vol || 0.16) * 0.22, t0 + 0.01);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t0 + (dur || 0.55) * 0.6);
+    o2.connect(g2);
+    g2.connect(c.destination);
+    o2.start(t0);
+    o2.stop(t0 + (dur || 0.55) + 0.05);
+  }
+  function noteFor(n) {
+    const idx = (n - 1) % SCALE.length;
+    const octave = Math.floor((n - 1) / SCALE.length);
+    return SCALE[idx] * Math.pow(2, octave * 0.25);
+  }
+  function arpeggio() {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+    notes.forEach((f, i) => {
+      pluck(f, i * 0.11, 0.9, 0.15);
+      pluck(f * 2, i * 0.11, 0.5, 0.04);
+    });
+  }
+
+  /* --- создаём плитки --- */
+  for (let i = 0; i < TOTAL; i++) {
+    const t = document.createElement("button");
+    t.type = "button";
+    t.className = "tile";
+    t.setAttribute("aria-label", "Плитка " + (i + 1));
+    placeCrop(t, CELLS[i], CLOSED_SRC);
+    t.addEventListener("click", (e) => {
+      e.preventDefault();
+      openTile(i);
+    });
+    tilesBox.appendChild(t);
+    tiles.push(t);
+  }
+
+  function updateCounter() {
+    counter.textContent = opened.size + " / " + TOTAL;
+  }
+
+  /* --- вспышка: всплывающая копия предмета --- */
+  function spawnPop(i) {
+    const cell = CELLS[i];
+    const [x, y, w, h] = cell;
+    const pop = placeCrop(document.createElement("div"), cell, OPEN_SRC);
+    pop.className = "pop";
+    fx.appendChild(pop);
+    const anim = pop.animate([
+      { transform: "translateY(0) scale(1)", opacity: 0.95, borderRadius: "14px",
+        boxShadow: "0 10px 28px rgba(255,140,180,0), 0 0 0 rgba(255,170,200,0)" },
+      { transform: "translateY(-7%) scale(1.28)", opacity: 1, borderRadius: "22px",
+        boxShadow: "0 16px 36px rgba(255,130,175,.55), 0 0 0 6px rgba(255,190,215,.35)", offset: 0.38 },
+      { transform: "translateY(-9%) scale(1.3)", opacity: 1, borderRadius: "22px",
+        boxShadow: "0 18px 40px rgba(255,130,175,.5), 0 0 0 10px rgba(255,190,215,.22)", offset: 0.62 },
+      { transform: "translateY(0) scale(1)", opacity: 0, borderRadius: "14px",
+        boxShadow: "0 10px 28px rgba(255,140,180,0), 0 0 0 0 rgba(255,170,200,0)" }
+    ], { duration: 900, easing: "cubic-bezier(.25,.9,.3,1)", fill: "forwards" });
+    anim.onfinish = () => pop.remove();
+    anim.oncancel = () => pop.remove();
+
+    /* колечко */
+    const cx = (x + w / 2) / SIZE * 100;
+    const cy = (y + h / 2) / SIZE * 100;
+    const r = Math.max(w, h) / SIZE * 100;
+    const ring = document.createElement("div");
+    ring.className = "ring";
+    ring.style.left = (cx - r) + "%";
+    ring.style.top = (cy - r) + "%";
+    ring.style.width = (r * 2) + "%";
+    ring.style.height = (r * 2) + "%";
+    fx.appendChild(ring);
+    const ra = ring.animate([
+      { transform: "scale(.7)", opacity: 0.9 },
+      { transform: "scale(1.9)", opacity: 0 }
+    ], { duration: 620, easing: "ease-out" });
+    ra.onfinish = () => ring.remove();
+
+    /* искры-сердечки */
+    const chars = ["♥", "✦", "♡", "✧"];
+    const colors = ["#ff7aa8", "#ffd166", "#ff9ec2", "#ffffff", "#ff5f91"];
+    for (let k = 0; k < 10; k++) {
+      const sp = document.createElement("span");
+      sp.className = "spark";
+      sp.textContent = chars[Math.floor(Math.random() * chars.length)];
+      sp.style.color = colors[Math.floor(Math.random() * colors.length)];
+      sp.style.left = cx + "%";
+      sp.style.top = cy + "%";
+      sp.style.fontSize = (9 + Math.random() * 10) + "px";
+      fx.appendChild(sp);
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 4 + Math.random() * 8;
+      const dx = Math.cos(ang) * dist;
+      const dy = Math.sin(ang) * dist - 2;
+      const sa = sp.animate([
+        { transform: "translate(-50%, -50%) scale(.4) rotate(0deg)", opacity: 1 },
+        { transform: "translate(calc(-50% + " + dx.toFixed(2) + "%), calc(-50% + " + dy.toFixed(2) + "%)) scale(1.15) rotate(" + ((Math.random() * 120 - 60) | 0) + "deg)", opacity: 0 }
+      ], { duration: 620 + Math.random() * 380, easing: "cubic-bezier(.15,.75,.3,1)", fill: "forwards" });
+      sa.onfinish = () => sp.remove();
+    }
+  }
+
+  function buzz(pattern) {
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
+  }
+
+  /* --- открыть плитку --- */
+  function openTile(i) {
+    if (resetting || opened.has(i) || finalOpen) return;
+    opened.add(i);
+    const t = tiles[i];
+    t.classList.remove("appear");
+    t.classList.add("gone");
+    t.disabled = true;
+    spawnPop(i);
+    updateCounter();
+    const n = opened.size;
+    pluck(noteFor(n), 0, 0.6, 0.16);
+    buzz(12);
+    if (n === TOTAL) scheduleFinal(650);
+  }
+
+  function scheduleFinal(delay) {
+    clearTimeout(finalTimer);
+    finalTimer = setTimeout(showFinal, delay);
+  }
+
+  /* --- финал --- */
+  function makeConfetti() {
+    clearConfetti();
+    const glyphs = ["♥", "♡", "💗", "✦"];
+    const colors = ["#ff7aa8", "#ff5f91", "#ffd166", "#ffffff", "#c98bff", "#ff9ec2"];
+    for (let i = 0; i < 30; i++) {
+      const el = document.createElement("span");
+      el.className = "heartfall";
+      el.textContent = glyphs[i % glyphs.length];
+      el.style.left = (Math.random() * 100).toFixed(1) + "%";
+      el.style.fontSize = (12 + Math.random() * 20).toFixed(0) + "px";
+      el.style.color = colors[Math.floor(Math.random() * colors.length)];
+      el.style.animationDuration = (3.4 + Math.random() * 3.2).toFixed(2) + "s";
+      el.style.animationDelay = (-Math.random() * 5).toFixed(2) + "s";
+      el.style.setProperty("--drift", ((Math.random() * 120 - 60) | 0) + "px");
+      el.style.setProperty("--rot", ((Math.random() * 360 - 180) | 0) + "deg");
+      el.style.setProperty("--o", (0.55 + Math.random() * 0.4).toFixed(2));
+      confetti.appendChild(el);
+      confettiEls.push(el);
+    }
+  }
+  function clearConfetti() {
+    confettiEls.forEach((el) => el.remove());
+    confettiEls = [];
+  }
+  function showFinal() {
+    if (finalOpen) return;
+    finalOpen = true;
+    makeConfetti();
+    finalEl.classList.add("show");
+    arpeggio();
+    buzz([12, 50, 12, 50, 40]);
+  }
+  function hideFinal() {
+    if (!finalOpen) return;
+    finalOpen = false;
+    finalEl.classList.remove("show");
+    clearTimeout(finalTimer);
+    setTimeout(() => { if (!finalOpen) clearConfetti(); }, 500);
+  }
+  finalClose.addEventListener("click", hideFinal);
+  finalEl.addEventListener("click", (e) => { if (e.target === finalEl) hideFinal(); });
+
+  /* --- открыть все (SKIP) --- */
+  function openAll() {
+    if (resetting) return;
+    clearTimeout(finalTimer);
+    skipTimers.forEach(clearTimeout);
+    skipTimers = [];
+    let delay = 0;
+    for (let i = 0; i < TOTAL; i++) {
+      if (opened.has(i)) continue;
+      const d = delay;
+      skipTimers.push(setTimeout(() => openTile(i), d));
+      delay += 65;
+    }
+    if (delay === 0 && !finalOpen) scheduleFinal(150);
+  }
+
+  /* --- сброс --- */
+  function resetAll() {
+    resetting = true;
+    clearTimeout(finalTimer);
+    skipTimers.forEach(clearTimeout);
+    skipTimers = [];
+    hideFinal();
+    opened.clear();
+    updateCounter();
+    tiles.forEach((t, i) => {
+      t.classList.remove("gone");
+      t.disabled = false;
+      if (!finalOpen) {
+        void t.offsetWidth;
+        t.style.animationDelay = (i * 18) + "ms";
+        t.classList.add("appear");
+      }
+    });
+    pluck(392, 0, 0.35, 0.1);
+    pluck(329.63, 0.07, 0.45, 0.1);
+    setTimeout(() => {
+      tiles.forEach((t) => { t.classList.remove("appear"); t.style.animationDelay = ""; });
+      resetting = false;
+    }, 750);
+  }
+  skipBtn.addEventListener("click", openAll);
+  resetBtn.addEventListener("click", resetAll);
+
+  /* --- звук вкл/выкл --- */
+  soundBtn.addEventListener("click", () => {
+    soundOn = !soundOn;
+    try { localStorage.setItem("lc-sound", soundOn ? "1" : "0"); } catch (e) {}
+    syncSoundBtn();
+    if (soundOn) pluck(783.99, 0, 0.3, 0.12);
+  });
+
+  /* --- загрузка картинок --- */
+  function loadImage(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        if (img.decode) img.decode().then(resolve).catch(resolve);
+        else resolve();
+      };
+      img.onerror = resolve;
+      img.src = src;
+    });
+  }
+
+  Promise.all([loadImage(OPEN_SRC), loadImage(CLOSED_SRC)]).then(() => {
+    loader.classList.add("hide");
+    tiles.forEach((t, i) => {
+      setTimeout(() => t.classList.add("ready"), 60 + i * 28);
+    });
+    updateCounter();
+  });
+
+  /* если картинки долго грузятся — всё равно показать через 8 с */
+  setTimeout(() => {
+    if (!loader.classList.contains("hide")) {
+      loader.classList.add("hide");
+      tiles.forEach((t, i) => setTimeout(() => t.classList.add("ready"), 40 + i * 22));
+    }
+  }, 8000);
+})();
+</script>
+</body>
+</html>
